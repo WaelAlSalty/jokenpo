@@ -4,15 +4,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jokenpô — Pedra, Papel e Tesoura</title>
+    <!-- Favicon SVG Inline (evita erro 404 de favicon.ico) -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9C%8C%EF%B8%8F%3C/text%3E%3C/svg%3E">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Google Fonts: Fredoka (divertida) & Inter -->
+    <!-- MQTT.js via CDN (Realtime sem banco de dados) -->
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <!-- Google Fonts: Fredoka & Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
     <style>
-        /* Fonte principal para o jogo */
         body {
             font-family: 'Inter', sans-serif;
             background: radial-gradient(circle at top left, #1e293b, #0f172a 60%, #090d16);
@@ -47,7 +50,6 @@
             animation: shakeRight 0.4s ease-in-out 3;
         }
 
-        /* Mão direita espelhada em repouso */
         .hand-right {
             transform: scaleX(-1);
         }
@@ -73,23 +75,23 @@
             animation: popInRight 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
         }
 
-        /* Efeito de brilho para vitória/derrota/empate */
+        /* Destaques visuais da arena */
         .glow-win {
             box-shadow: 0 0 35px -5px rgba(16, 185, 129, 0.45);
-            border-color: rgba(16, 185, 129, 0.7) !important;
+            border-color: rgba(16, 185, 129, 0.75) !important;
         }
 
         .glow-lose {
             box-shadow: 0 0 35px -5px rgba(244, 63, 94, 0.45);
-            border-color: rgba(244, 63, 94, 0.7) !important;
+            border-color: rgba(244, 63, 94, 0.75) !important;
         }
 
         .glow-draw {
             box-shadow: 0 0 35px -5px rgba(245, 158, 11, 0.45);
-            border-color: rgba(245, 158, 11, 0.7) !important;
+            border-color: rgba(245, 158, 11, 0.75) !important;
         }
 
-        /* Botões de escolha estilo tátil/3D */
+        /* Botões táteis */
         .choice-btn {
             transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
             box-shadow: 0 6px 0 0 rgba(15, 23, 42, 0.9), 0 10px 20px -5px rgba(0, 0, 0, 0.5);
@@ -116,23 +118,11 @@
             background: linear-gradient(to bottom, rgba(79, 70, 229, 0.45), rgba(30, 41, 59, 0.95));
         }
 
-        /* Barra de rolagem discreta para o histórico */
-        .custom-scroll::-webkit-scrollbar {
-            width: 6px;
-        }
-        .custom-scroll::-webkit-scrollbar-track {
-            background: rgba(15, 23, 42, 0.4);
-            border-radius: 999px;
-        }
-        .custom-scroll::-webkit-scrollbar-thumb {
-            background: rgba(100, 116, 139, 0.5);
-            border-radius: 999px;
-        }
-        .custom-scroll::-webkit-scrollbar-thumb:hover {
-            background: rgba(148, 163, 184, 0.7);
-        }
+        .custom-scroll::-webkit-scrollbar { width: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 999px; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 999px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
 
-        /* Animação de entrada de item no histórico */
         @keyframes slideIn {
             from { opacity: 0; transform: translateY(-8px); }
             to { opacity: 1; transform: translateY(0); }
@@ -144,7 +134,6 @@
 </head>
 <body class="text-slate-100 flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-indigo-500 selection:text-white">
 
-    <!-- Container Principal -->
     <div class="w-full max-w-2xl mx-auto flex flex-col gap-5">
 
         <!-- Cabeçalho -->
@@ -167,17 +156,16 @@
             </button>
         </nav>
 
-        <!-- Barra de Notificação / Feedback (substitui alert) -->
+        <!-- Notificação (substitui alert) -->
         <div id="toastBanner" class="hidden items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border transition-all">
             <span id="toastText"></span>
             <button id="toastClose" type="button" class="opacity-70 hover:opacity-100 font-bold">✕</button>
         </div>
 
         <!-- ========================================= -->
-        <!-- SEÇÃO: MODO CONTRA CPU                    -->
+        <!-- SEÇÃO 1: MODO CONTRA CPU                  -->
         <!-- ========================================= -->
         <div id="cpuSection" class="flex flex-col gap-5">
-            <!-- Barra de Controles: Seletor de Modo & Reiniciar -->
             <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-800/60 backdrop-blur-md border border-slate-700/60 rounded-2xl p-2.5 sm:px-4">
                 <div class="flex items-center gap-1.5 bg-slate-900/70 p-1 rounded-xl border border-slate-700/50">
                     <button id="modeFree" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow-sm">
@@ -202,32 +190,24 @@
                     <span class="text-xs sm:text-sm font-semibold text-emerald-400 uppercase tracking-wider">Você</span>
                     <span id="playerScore" class="font-game text-4xl sm:text-5xl font-bold text-white leading-tight mt-0.5">0</span>
                 </div>
-
                 <div class="flex flex-col items-center justify-center border-x border-slate-700/80 px-2">
-                    <span id="modeBadge" class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-slate-400 text-center">
-                        Modo Livre
-                    </span>
+                    <span id="modeBadge" class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-slate-400 text-center">Modo Livre</span>
                     <div class="mt-1 flex items-center gap-1.5 text-xs text-amber-300/90 font-medium">
                         <span>Empates:</span>
                         <span id="drawScore" class="font-bold text-sm">0</span>
                     </div>
                 </div>
-
                 <div class="flex flex-col items-center">
                     <span class="text-xs sm:text-sm font-semibold text-rose-400 uppercase tracking-wider">CPU</span>
                     <span id="cpuScore" class="font-game text-4xl sm:text-5xl font-bold text-white leading-tight mt-0.5">0</span>
                 </div>
             </section>
 
-            <!-- Arena de Batalha CPU -->
+            <!-- Arena CPU -->
             <main id="arena" class="relative bg-slate-800/60 backdrop-blur-md border-2 border-slate-700/70 rounded-3xl p-6 sm:p-8 shadow-2xl transition-all duration-300 overflow-hidden">
                 <div class="text-center mb-6">
-                    <h2 id="statusText" class="font-game text-2xl sm:text-3xl font-bold text-slate-100 transition-colors">
-                        Faça sua jogada!
-                    </h2>
-                    <p id="subStatusText" class="text-xs sm:text-sm text-slate-400 mt-1">
-                        Escolha Pedra, Papel ou Tesoura abaixo
-                    </p>
+                    <h2 id="statusText" class="font-game text-2xl sm:text-3xl font-bold text-slate-100 transition-colors">Faça sua jogada!</h2>
+                    <p id="subStatusText" class="text-xs sm:text-sm text-slate-400 mt-1">Escolha Pedra, Papel ou Tesoura abaixo</p>
                 </div>
 
                 <div class="flex items-center justify-around gap-4 my-2 sm:my-4">
@@ -237,9 +217,7 @@
                         </div>
                         <span id="playerChoiceLabel" class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Aguardando</span>
                     </div>
-
                     <div class="font-game text-xl sm:text-2xl font-bold text-slate-500 select-none">VS</div>
-
                     <div class="flex flex-col items-center gap-2 w-1/3">
                         <div class="w-24 h-24 sm:w-32 sm:h-32 rounded-3xl bg-slate-900/60 border border-slate-700/60 flex items-center justify-center shadow-inner">
                             <span id="cpuHand" class="text-5xl sm:text-7xl select-none hand-right transition-transform" aria-label="Mão do computador">✊</span>
@@ -259,7 +237,7 @@
                 </div>
             </main>
 
-            <!-- Botões de Escolha CPU -->
+            <!-- Botões CPU -->
             <section class="grid grid-cols-3 gap-3 sm:gap-4" aria-label="Escolha sua jogada contra CPU">
                 <button type="button" data-choice="pedra" class="choice-btn flex flex-col items-center justify-center gap-1.5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-800 hover:from-amber-600/30 hover:to-slate-800 border-2 border-slate-600 hover:border-amber-400/80 text-white">
                     <span class="text-4xl sm:text-5xl select-none">✊</span>
@@ -290,21 +268,24 @@
         </div>
 
         <!-- ========================================= -->
-        <!-- SEÇÃO: MODO ONLINE (SALA)                 -->
+        <!-- SEÇÃO 2: MODO ONLINE (SALA VIA MQTT)      -->
         <!-- ========================================= -->
         <div id="onlineSection" class="hidden flex-col gap-5">
 
-            <!-- 1. TELA DE ENTRADA / CRIAÇÃO DE SALA -->
+            <!-- Menu de Criação / Entrada -->
             <div id="onlineMenu" class="flex flex-col gap-4 bg-slate-800/60 backdrop-blur-md border border-slate-700/70 rounded-3xl p-5 sm:p-7 shadow-2xl">
                 <div class="text-center mb-1">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-semibold mb-2">
+                        ⚡ Tempo real via MQTT • Sem login
+                    </div>
                     <h2 class="font-game text-2xl sm:text-3xl font-bold text-white">Jogar com Amigos Online</h2>
-                    <p class="text-xs sm:text-sm text-slate-400 mt-1">Crie uma sala e compartilhe o código de 5 caracteres em tempo real</p>
+                    <p class="text-xs sm:text-sm text-slate-400 mt-1">Crie uma sala e compartilhe o código de 5 caracteres</p>
                 </div>
 
-                <!-- Campo Apelido -->
+                <!-- Nome do jogador -->
                 <div class="bg-slate-900/60 border border-slate-700/60 rounded-2xl p-4">
                     <label for="playerNickname" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                        Seu Apelido (opcional)
+                        Seu Nome (opcional)
                     </label>
                     <input id="playerNickname" type="text" maxlength="16" placeholder="Ex: Lucas, Ana..." class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-500/30 outline-none text-white placeholder-slate-500 text-sm sm:text-base transition-all">
                 </div>
@@ -313,7 +294,7 @@
                     <!-- Criar Sala -->
                     <div class="flex flex-col justify-between gap-3 bg-slate-900/60 border border-slate-700/60 rounded-2xl p-4">
                         <div>
-                            <h3 class="font-game text-lg font-semibold text-indigo-300 mb-1">✨ Criar Nova Sala</h3>
+                            <h3 class="font-game text-lg font-semibold text-indigo-300 mb-1">✨ Criar Sala</h3>
                             <p class="text-xs text-slate-400 mb-3">Escolha o formato da partida:</p>
                             <div class="flex items-center gap-1.5 bg-slate-800 p-1 rounded-xl border border-slate-700/60 mb-3">
                                 <button id="onlineModeFree" type="button" class="flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all bg-indigo-600 text-white shadow-sm">
@@ -333,21 +314,21 @@
                     <div class="flex flex-col justify-between gap-3 bg-slate-900/60 border border-slate-700/60 rounded-2xl p-4">
                         <div>
                             <h3 class="font-game text-lg font-semibold text-emerald-300 mb-1">🔑 Entrar em Sala</h3>
-                            <p class="text-xs text-slate-400 mb-3">Digite o código enviado pelo seu amigo:</p>
-                            <input id="roomCodeInput" type="text" maxlength="6" placeholder="EX: K7P2A" class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 outline-none text-white placeholder-slate-500 text-center font-game text-lg tracking-[0.25em] uppercase transition-all mb-3">
+                            <p class="text-xs text-slate-400 mb-3">Digite o código de 5 caracteres:</p>
+                            <input id="roomCodeInput" type="text" maxlength="5" placeholder="EX: K7P2A" class="w-full px-4 py-2.5 rounded-xl bg-slate-800 border border-slate-600 focus:border-emerald-400 focus:ring-2 focus:ring-emerald-500/30 outline-none text-white placeholder-slate-500 text-center font-game text-lg tracking-[0.25em] uppercase transition-all mb-3">
                         </div>
                         <button id="joinRoomBtn" type="button" class="choice-btn w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-game font-semibold text-base border border-emerald-300/40">
-                            Entrar
+                            Entrar na Sala
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- 2. LOBBY DE ESPERA (AGUARDANDO JOGADOR 2) -->
+            <!-- Lobby de Espera -->
             <div id="onlineLobby" class="hidden flex-col items-center text-center gap-5 bg-slate-800/60 backdrop-blur-md border border-slate-700/70 rounded-3xl p-6 sm:p-8 shadow-2xl">
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold">
+                <div id="connBadgeLobby" class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/30 text-amber-300 text-xs font-semibold">
                     <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
-                    Aguardando oponente entrar...
+                    <span id="connBadgeLobbyText">Conectando...</span>
                 </div>
 
                 <div>
@@ -359,7 +340,7 @@
 
                 <div class="flex flex-wrap items-center justify-center gap-3">
                     <button id="copyCodeBtn" type="button" class="choice-btn inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm border border-indigo-400/40">
-                          <span>📋</span> <span id="copyCodeText">Copiar Código</span>
+                        <span>📋</span> <span id="copyCodeText">Copiar Código</span>
                     </button>
                     <button id="leaveLobbyBtn" type="button" class="px-5 py-2.5 rounded-xl bg-slate-700/70 hover:bg-rose-600/80 text-slate-200 hover:text-white font-semibold text-sm border border-slate-600/70 transition-all">
                         Sair da Sala
@@ -371,11 +352,11 @@
                 </p>
             </div>
 
-            <!-- 3. SALA DE JOGO ONLINE ATIVA -->
+            <!-- Sala de Jogo Ativa -->
             <div id="onlineGame" class="hidden flex-col gap-5">
-                <!-- Barra Superior da Sala -->
                 <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-800/60 backdrop-blur-md border border-slate-700/60 rounded-2xl p-2.5 sm:px-4">
                     <div class="flex items-center gap-2">
+                        <span id="activeConnDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400" title="Oponente conectado!"></span>
                         <span class="text-xs text-slate-400">Sala:</span>
                         <span id="activeRoomCode" class="font-game text-sm sm:text-base font-bold tracking-widest text-indigo-300 bg-slate-900/80 px-2.5 py-1 rounded-lg border border-indigo-500/30">-----</span>
                         <button id="copyActiveCodeBtn" type="button" class="text-xs px-2 py-1 rounded-lg bg-slate-700/70 hover:bg-slate-600 text-slate-200 transition-colors">
@@ -399,17 +380,13 @@
                         <span id="onlineMyName" class="text-xs sm:text-sm font-semibold text-emerald-400 uppercase tracking-wider truncate max-w-full">Você</span>
                         <span id="onlineMyScore" class="font-game text-4xl sm:text-5xl font-bold text-white leading-tight mt-0.5">0</span>
                     </div>
-
                     <div class="flex flex-col items-center justify-center border-x border-slate-700/80 px-2">
-                        <span id="onlineModeBadge" class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-slate-400 text-center">
-                            Modo Livre
-                        </span>
+                        <span id="onlineModeBadge" class="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-slate-400 text-center">Modo Livre</span>
                         <div class="mt-1 flex items-center gap-1.5 text-xs text-amber-300/90 font-medium">
                             <span>Empates:</span>
                             <span id="onlineDrawScore" class="font-bold text-sm">0</span>
                         </div>
                     </div>
-
                     <div class="flex flex-col items-center">
                         <span id="onlineOppName" class="text-xs sm:text-sm font-semibold text-rose-400 uppercase tracking-wider truncate max-w-full">Oponente</span>
                         <span id="onlineOppScore" class="font-game text-4xl sm:text-5xl font-bold text-white leading-tight mt-0.5">0</span>
@@ -419,12 +396,8 @@
                 <!-- Arena Online -->
                 <main id="onlineArena" class="relative bg-slate-800/60 backdrop-blur-md border-2 border-slate-700/70 rounded-3xl p-6 sm:p-8 shadow-2xl transition-all duration-300 overflow-hidden">
                     <div class="text-center mb-6">
-                        <h2 id="onlineStatusText" class="font-game text-2xl sm:text-3xl font-bold text-slate-100 transition-colors">
-                            Faça sua jogada!
-                        </h2>
-                        <p id="onlineSubStatusText" class="text-xs sm:text-sm text-slate-400 mt-1">
-                            Oponente pensando...
-                        </p>
+                        <h2 id="onlineStatusText" class="font-game text-2xl sm:text-3xl font-bold text-slate-100 transition-colors">Faça sua jogada!</h2>
+                        <p id="onlineSubStatusText" class="text-xs sm:text-sm text-slate-400 mt-1">Oponente conectado!</p>
                     </div>
 
                     <div class="flex items-center justify-around gap-4 my-2 sm:my-4">
@@ -434,9 +407,7 @@
                             </div>
                             <span id="onlineMyChoiceLabel" class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Aguardando</span>
                         </div>
-
                         <div class="font-game text-xl sm:text-2xl font-bold text-slate-500 select-none">VS</div>
-
                         <div class="flex flex-col items-center gap-2 w-1/3">
                             <div class="w-24 h-24 sm:w-32 sm:h-32 rounded-3xl bg-slate-900/60 border border-slate-700/60 flex items-center justify-center shadow-inner">
                                 <span id="onlineOppHand" class="text-5xl sm:text-7xl select-none hand-right transition-transform">✊</span>
@@ -445,7 +416,7 @@
                         </div>
                     </div>
 
-                    <!-- Botão Próxima Rodada (aparece após revelação) -->
+                    <!-- Botão Próxima Rodada -->
                     <div id="nextRoundWrap" class="hidden justify-center mt-5">
                         <button id="nextRoundBtn" type="button" class="choice-btn px-6 py-2.5 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-game text-base font-semibold border border-indigo-300/40">
                             ➡️ Próxima Rodada
@@ -455,7 +426,7 @@
                     <!-- Overlay Fim de Partida Online (Melhor de 5) -->
                     <div id="onlineMatchOverOverlay" class="hidden absolute inset-0 bg-slate-900/90 backdrop-blur-sm flex flex-col items-center justify-center p-6 text-center z-10">
                         <div id="onlineMatchOverEmoji" class="text-6xl mb-3">🏆</div>
-                        <h3 id="onlineMatchOverTitle" class="font-game text-3xl sm:text-4xl font-bold text-white mb-1">Você Venceu!</h3>
+                        <h3 id="onlineMatchOverTitle" class="font-game text-2xl sm:text-4xl font-bold text-white mb-1">Você Venceu!</h3>
                         <p id="onlineMatchOverScore" class="text-slate-300 text-sm sm:text-base mb-6">Placar final: 3 × 1</p>
                         <button id="onlinePlayAgainBtn" type="button" class="choice-btn px-6 py-3 rounded-2xl bg-gradient-to-r from-indigo-500 to-purple-600 hover:from-indigo-400 hover:to-purple-500 text-white font-game text-lg font-semibold border border-indigo-300/40">
                             🔄 Jogar Novamente
@@ -463,7 +434,7 @@
                     </div>
                 </main>
 
-                <!-- Botões de Escolha Online -->
+                <!-- Botões Online -->
                 <section class="grid grid-cols-3 gap-3 sm:gap-4" aria-label="Escolha sua jogada online">
                     <button type="button" data-online-choice="pedra" class="choice-btn flex flex-col items-center justify-center gap-1.5 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-slate-700 to-slate-800 hover:from-amber-600/30 hover:to-slate-800 border-2 border-slate-600 hover:border-amber-400/80 text-white">
                         <span class="text-4xl sm:text-5xl select-none">✊</span>
@@ -495,14 +466,7 @@
         </div>
     </div>
 
-    <!-- Script Principal com Firebase Firestore -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-        import {
-            getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot
-        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
-
+    <script>
         // ============================================================
         // CONSTANTES E UTILITÁRIOS
         // ============================================================
@@ -512,6 +476,8 @@
             tesoura: { name: 'Tesoura', emoji: '✌️', beats: 'papel'   }
         };
         const CHOICE_KEYS = Object.keys(CHOICES);
+        const MQTT_BROKER_URL = 'wss://broker.emqx.io:8084/mqtt';
+        const TOPIC_PREFIX = 'jokenpo-wael/salas/';
 
         function determineWinner(a, b) {
             if (a === b) return 'draw';
@@ -527,17 +493,11 @@
             return code;
         }
 
-        function getSessionId() {
-            let sid = sessionStorage.getItem('jokenpo_session_id');
-            if (!sid) {
-                sid = (typeof crypto !== 'undefined' && crypto.randomUUID)
-                    ? crypto.randomUUID()
-                    : 'sid_' + Math.random().toString(36).slice(2) + Date.now();
-                sessionStorage.setItem('jokenpo_session_id', sid);
-            }
-            return sid;
+        function generateClientId() {
+            return 'jk_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
         }
 
+        // Notificações (sem alert)
         const toastBanner = document.getElementById('toastBanner');
         const toastText = document.getElementById('toastText');
         let toastTimer = null;
@@ -552,14 +512,10 @@
             toastBanner.className = `flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium border transition-all ${styles[type] || styles.info}`;
             toastText.textContent = message;
             clearTimeout(toastTimer);
-            toastTimer = setTimeout(() => {
-                toastBanner.classList.add('hidden');
-            }, 4000);
+            toastTimer = setTimeout(() => toastBanner.classList.add('hidden'), 4000);
         }
 
-        document.getElementById('toastClose').addEventListener('click', () => {
-            toastBanner.classList.add('hidden');
-        });
+        document.getElementById('toastClose').addEventListener('click', () => toastBanner.classList.add('hidden'));
 
         function copyToClipboard(text, btnLabelEl = null) {
             const ta = document.createElement('textarea');
@@ -584,7 +540,7 @@
         }
 
         // ============================================================
-        // ABAS PRINCIPAIS: CONTRA CPU vs ONLINE (SALA)
+        // ABAS PRINCIPAIS (Contra CPU / Online)
         // ============================================================
         const tabCpu = document.getElementById('tabCpu');
         const tabOnline = document.getElementById('tabOnline');
@@ -592,49 +548,42 @@
         const onlineSection = document.getElementById('onlineSection');
 
         function switchMainTab(tab) {
-            if (tab === 'cpu') {
-                tabCpu.className = 'flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm sm:text-base font-game font-semibold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md';
-                tabOnline.className = 'flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm sm:text-base font-game font-semibold transition-all text-slate-400 hover:text-slate-100 hover:bg-slate-700/50';
-                cpuSection.classList.remove('hidden');
-                cpuSection.classList.add('flex');
-                onlineSection.classList.add('hidden');
-                onlineSection.classList.remove('flex');
-            } else {
-                tabOnline.className = 'flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm sm:text-base font-game font-semibold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md';
-                tabCpu.className = 'flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm sm:text-base font-game font-semibold transition-all text-slate-400 hover:text-slate-100 hover:bg-slate-700/50';
-                onlineSection.classList.remove('hidden');
-                onlineSection.classList.add('flex');
-                cpuSection.classList.add('hidden');
-                cpuSection.classList.remove('flex');
-            }
+            const isCpu = tab === 'cpu';
+            cpuSection.classList.toggle('hidden', !isCpu);
+            onlineSection.classList.toggle('hidden', isCpu);
+            onlineSection.classList.toggle('flex', !isCpu);
+
+            const activeCls = 'flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm sm:text-base font-game font-semibold transition-all bg-gradient-to-r from-indigo-600 to-purple-600 text-white shadow-md';
+            const inactiveCls = 'flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm sm:text-base font-game font-semibold transition-all text-slate-400 hover:text-slate-100 hover:bg-slate-700/50';
+            tabCpu.className = isCpu ? activeCls : inactiveCls;
+            tabOnline.className = isCpu ? inactiveCls : activeCls;
         }
 
         tabCpu.addEventListener('click', () => switchMainTab('cpu'));
         tabOnline.addEventListener('click', () => switchMainTab('online'));
 
         // ============================================================
-        // MODO 1: CONTRA CPU (MANTIDO INTACTO)
+        // MODO 1: CONTRA CPU
         // ============================================================
         const cpuState = {
-            mode: 'free',
+            mode: 'free', // 'free' | 'bo5'
             playerScore: 0,
             cpuScore: 0,
-            drawScore: 0,
-            totalRounds: 0,
+            draws: 0,
+            rounds: 0,
+            history: [],
             isPlaying: false,
-            matchOver: false,
-            history: []
+            matchOver: false
         };
 
-        const el = {
+        const ce = {
             modeFree: document.getElementById('modeFree'),
             modeBo5: document.getElementById('modeBo5'),
-            modeBadge: document.getElementById('modeBadge'),
             resetBtn: document.getElementById('resetBtn'),
-            playAgainBtn: document.getElementById('playAgainBtn'),
             playerScore: document.getElementById('playerScore'),
             cpuScore: document.getElementById('cpuScore'),
             drawScore: document.getElementById('drawScore'),
+            modeBadge: document.getElementById('modeBadge'),
             arena: document.getElementById('arena'),
             statusText: document.getElementById('statusText'),
             subStatusText: document.getElementById('subStatusText'),
@@ -642,138 +591,27 @@
             cpuHand: document.getElementById('cpuHand'),
             playerChoiceLabel: document.getElementById('playerChoiceLabel'),
             cpuChoiceLabel: document.getElementById('cpuChoiceLabel'),
-            choiceBtns: document.querySelectorAll('[data-choice]'),
             matchOverOverlay: document.getElementById('matchOverOverlay'),
             matchOverEmoji: document.getElementById('matchOverEmoji'),
             matchOverTitle: document.getElementById('matchOverTitle'),
             matchOverScore: document.getElementById('matchOverScore'),
+            playAgainBtn: document.getElementById('playAgainBtn'),
+            choiceBtns: document.querySelectorAll('[data-choice]'),
             historyList: document.getElementById('historyList'),
             roundCount: document.getElementById('roundCount')
         };
 
-        function setCpuMode(newMode) {
-            if (cpuState.isPlaying) return;
-            cpuState.mode = newMode;
-            if (newMode === 'free') {
-                el.modeFree.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow-sm';
-                el.modeBo5.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-slate-200';
-                el.modeBadge.textContent = 'Modo Livre';
-            } else {
-                el.modeBo5.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow-sm';
-                el.modeFree.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-slate-200';
-                el.modeBadge.textContent = 'Melhor de 5 (Alvo: 3)';
-            }
-            resetCpuGame();
-        }
-
-        function resetCpuGame() {
-            cpuState.playerScore = 0;
-            cpuState.cpuScore = 0;
-            cpuState.drawScore = 0;
-            cpuState.totalRounds = 0;
-            cpuState.isPlaying = false;
-            cpuState.matchOver = false;
-            cpuState.history = [];
-            updateCpuScoreboard();
-            renderCpuHistory();
-            el.arena.classList.remove('glow-win', 'glow-lose', 'glow-draw');
-            el.statusText.textContent = 'Faça sua jogada!';
-            el.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-slate-100 transition-colors';
-            el.subStatusText.textContent = cpuState.mode === 'bo5' ? 'Quem fizer 3 pontos primeiro vence!' : 'Escolha Pedra, Papel ou Tesoura abaixo';
-            el.playerHand.textContent = '✊';
-            el.cpuHand.textContent = '✊';
-            el.playerHand.classList.remove('animate-shake-left', 'pop-left');
-            el.cpuHand.classList.remove('animate-shake-right', 'pop-right');
-            el.playerChoiceLabel.textContent = 'Aguardando';
-            el.cpuChoiceLabel.textContent = 'Aguardando';
-            el.matchOverOverlay.classList.add('hidden');
-            el.choiceBtns.forEach(b => b.disabled = false);
-        }
-
-        function updateCpuScoreboard() {
-            el.playerScore.textContent = cpuState.playerScore;
-            el.cpuScore.textContent = cpuState.cpuScore;
-            el.drawScore.textContent = cpuState.drawScore;
-            el.roundCount.textContent = `${cpuState.totalRounds} ${cpuState.totalRounds === 1 ? 'rodada' : 'rodadas'}`;
-        }
-
-        function playCpuRound(playerChoice) {
-            if (cpuState.isPlaying || cpuState.matchOver) return;
-            cpuState.isPlaying = true;
-            el.choiceBtns.forEach(b => b.disabled = true);
-            const cpuChoice = CHOICE_KEYS[Math.floor(Math.random() * CHOICE_KEYS.length)];
-            el.arena.classList.remove('glow-win', 'glow-lose', 'glow-draw');
-            el.playerHand.classList.remove('pop-left');
-            el.cpuHand.classList.remove('pop-right');
-            el.playerHand.textContent = '✊';
-            el.cpuHand.textContent = '✊';
-            el.playerChoiceLabel.textContent = '...';
-            el.cpuChoiceLabel.textContent = '...';
-            el.statusText.textContent = 'Jo... Ken... Pô!';
-            el.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-indigo-300 transition-colors';
-            el.subStatusText.textContent = 'Preparando resultado...';
-            void el.playerHand.offsetWidth;
-            void el.cpuHand.offsetWidth;
-            el.playerHand.classList.add('animate-shake-left');
-            el.cpuHand.classList.add('animate-shake-right');
-
-            setTimeout(() => {
-                el.playerHand.classList.remove('animate-shake-left');
-                el.cpuHand.classList.remove('animate-shake-right');
-                el.playerHand.textContent = CHOICES[playerChoice].emoji;
-                el.cpuHand.textContent = CHOICES[cpuChoice].emoji;
-                el.playerHand.classList.add('pop-left');
-                el.cpuHand.classList.add('pop-right');
-                el.playerChoiceLabel.textContent = CHOICES[playerChoice].name;
-                el.cpuChoiceLabel.textContent = CHOICES[cpuChoice].name;
-
-                const result = determineWinner(playerChoice, cpuChoice);
-                cpuState.totalRounds++;
-                if (result === 'win') {
-                    cpuState.playerScore++;
-                    el.arena.classList.add('glow-win');
-                    el.statusText.textContent = 'Você Venceu! 🎉';
-                    el.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-emerald-400 transition-colors';
-                    el.subStatusText.textContent = `${CHOICES[playerChoice].name} vence ${CHOICES[cpuChoice].name}!`;
-                } else if (result === 'lose') {
-                    cpuState.cpuScore++;
-                    el.arena.classList.add('glow-lose');
-                    el.statusText.textContent = 'Você Perdeu! 😢';
-                    el.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-rose-400 transition-colors';
-                    el.subStatusText.textContent = `${CHOICES[cpuChoice].name} vence ${CHOICES[playerChoice].name}!`;
-                } else {
-                    cpuState.drawScore++;
-                    el.arena.classList.add('glow-draw');
-                    el.statusText.textContent = 'Empate! 🤝';
-                    el.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-amber-400 transition-colors';
-                    el.subStatusText.textContent = `Ambos escolheram ${CHOICES[playerChoice].name}!`;
-                }
-
-                cpuState.history.unshift({ round: cpuState.totalRounds, player: playerChoice, cpu: cpuChoice, result });
-                updateCpuScoreboard();
-                renderCpuHistory();
-
-                if (cpuState.mode === 'bo5' && (cpuState.playerScore >= 3 || cpuState.cpuScore >= 3)) {
-                    cpuState.matchOver = true;
-                    setTimeout(() => {
-                        const won = cpuState.playerScore >= 3;
-                        el.matchOverEmoji.textContent = won ? '🏆' : '🤖';
-                        el.matchOverTitle.textContent = won ? 'Parabéns! Você Venceu!' : 'Fim de Jogo! A CPU Venceu';
-                        el.matchOverTitle.className = `font-game text-2xl sm:text-4xl font-bold mb-1 ${won ? 'text-emerald-400' : 'text-rose-400'}`;
-                        el.matchOverScore.textContent = `Placar final: Você ${cpuState.playerScore} × ${cpuState.cpuScore} CPU`;
-                        el.matchOverOverlay.classList.remove('hidden');
-                        cpuState.isPlaying = false;
-                    }, 650);
-                } else {
-                    cpuState.isPlaying = false;
-                    el.choiceBtns.forEach(b => b.disabled = false);
-                }
-            }, 1200);
+        function updateCpuScoreUI() {
+            ce.playerScore.textContent = cpuState.playerScore;
+            ce.cpuScore.textContent = cpuState.cpuScore;
+            ce.drawScore.textContent = cpuState.draws;
+            ce.modeBadge.textContent = cpuState.mode === 'bo5' ? 'Melhor de 5 (Alvo: 3)' : 'Modo Livre';
+            ce.roundCount.textContent = `${cpuState.rounds} ${cpuState.rounds === 1 ? 'rodada' : 'rodadas'}`;
         }
 
         function renderCpuHistory() {
             if (cpuState.history.length === 0) {
-                el.historyList.innerHTML = `<p class="text-center text-xs sm:text-sm text-slate-500 py-4">Nenhuma rodada jogada ainda. Comece agora!</p>`;
+                ce.historyList.innerHTML = `<p class="text-center text-xs sm:text-sm text-slate-500 py-4">Nenhuma rodada jogada ainda. Comece agora!</p>`;
                 return;
             }
             const badges = {
@@ -781,7 +619,7 @@
                 lose: { label: 'Derrota', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
                 draw: { label: 'Empate',  cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' }
             };
-            el.historyList.innerHTML = cpuState.history.slice(0, 12).map(item => {
+            ce.historyList.innerHTML = cpuState.history.map(item => {
                 const badge = badges[item.result];
                 return `
                     <div class="history-item flex items-center justify-between bg-slate-900/60 border border-slate-700/50 rounded-xl px-3 py-2 text-xs sm:text-sm">
@@ -797,53 +635,147 @@
             }).join('');
         }
 
-        el.modeFree.addEventListener('click', () => setCpuMode('free'));
-        el.modeBo5.addEventListener('click', () => setCpuMode('bo5'));
-        el.resetBtn.addEventListener('click', resetCpuGame);
-        el.playAgainBtn.addEventListener('click', resetCpuGame);
-        el.choiceBtns.forEach(btn => btn.addEventListener('click', () => playCpuRound(btn.dataset.choice)));
-
-        // ============================================================
-        // MODO 2: ONLINE (SALA) COM FIREBASE FIRESTORE
-        // ============================================================
-        let db = null;
-        let auth = null;
-        let currentUser = null;
-        let appId = 'default-app-id';
-        let firebaseReady = false;
-
-        async function initFirebase() {
-            try {
-                appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
-                const firebaseConfig = JSON.parse(__firebase_config);
-                const app = initializeApp(firebaseConfig);
-                auth = getAuth(app);
-                db = getFirestore(app);
-
-                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
-                    currentUser = cred.user;
-                } else {
-                    const cred = await signInAnonymously(auth);
-                    currentUser = cred.user;
-                }
-                firebaseReady = true;
-            } catch (err) {
-                console.error('Erro ao inicializar Firebase:', err);
-                showToast('Não foi possível conectar ao servidor online.', 'error');
-            }
+        function resetCpuGame() {
+            cpuState.playerScore = 0;
+            cpuState.cpuScore = 0;
+            cpuState.draws = 0;
+            cpuState.rounds = 0;
+            cpuState.history = [];
+            cpuState.isPlaying = false;
+            cpuState.matchOver = false;
+            ce.arena.classList.remove('glow-win', 'glow-lose', 'glow-draw');
+            ce.matchOverOverlay.classList.add('hidden');
+            ce.playerHand.textContent = '✊';
+            ce.cpuHand.textContent = '✊';
+            ce.playerHand.classList.remove('pop-left', 'animate-shake-left');
+            ce.cpuHand.classList.remove('pop-right', 'animate-shake-right');
+            ce.playerChoiceLabel.textContent = 'Aguardando';
+            ce.cpuChoiceLabel.textContent = 'Aguardando';
+            ce.statusText.textContent = 'Faça sua jogada!';
+            ce.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-slate-100 transition-colors';
+            ce.subStatusText.textContent = 'Escolha Pedra, Papel ou Tesoura abaixo';
+            ce.choiceBtns.forEach(b => { b.disabled = false; b.classList.remove('selected'); });
+            updateCpuScoreUI();
+            renderCpuHistory();
         }
-        initFirebase();
 
+        function setCpuMode(mode) {
+            cpuState.mode = mode;
+            const active = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-indigo-600 text-white shadow-sm';
+            const inactive = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all text-slate-400 hover:text-slate-200';
+            ce.modeFree.className = mode === 'free' ? active : inactive;
+            ce.modeBo5.className = mode === 'bo5' ? active : inactive;
+            resetCpuGame();
+        }
+
+        function playCpuRound(playerChoice) {
+            if (cpuState.isPlaying || cpuState.matchOver) return;
+            cpuState.isPlaying = true;
+            ce.choiceBtns.forEach(b => {
+                b.disabled = true;
+                b.classList.toggle('selected', b.dataset.choice === playerChoice);
+            });
+
+            ce.arena.classList.remove('glow-win', 'glow-lose', 'glow-draw');
+            ce.playerHand.classList.remove('pop-left');
+            ce.cpuHand.classList.remove('pop-right');
+            ce.playerHand.textContent = '✊';
+            ce.cpuHand.textContent = '✊';
+            ce.playerChoiceLabel.textContent = '...';
+            ce.cpuChoiceLabel.textContent = '...';
+            ce.statusText.textContent = 'Jo... Ken... Pô!';
+            ce.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-indigo-300 transition-colors';
+            ce.subStatusText.textContent = 'Preparando jogadas...';
+
+            void ce.playerHand.offsetWidth;
+            void ce.cpuHand.offsetWidth;
+            ce.playerHand.classList.add('animate-shake-left');
+            ce.cpuHand.classList.add('animate-shake-right');
+
+            setTimeout(() => {
+                ce.playerHand.classList.remove('animate-shake-left');
+                ce.cpuHand.classList.remove('animate-shake-right');
+
+                const cpuChoice = CHOICE_KEYS[Math.floor(Math.random() * CHOICE_KEYS.length)];
+                const result = determineWinner(playerChoice, cpuChoice);
+
+                ce.playerHand.textContent = CHOICES[playerChoice].emoji;
+                ce.cpuHand.textContent = CHOICES[cpuChoice].emoji;
+                ce.playerHand.classList.add('pop-left');
+                ce.cpuHand.classList.add('pop-right');
+                ce.playerChoiceLabel.textContent = CHOICES[playerChoice].name;
+                ce.cpuChoiceLabel.textContent = CHOICES[cpuChoice].name;
+
+                cpuState.rounds++;
+                if (result === 'win') {
+                    cpuState.playerScore++;
+                    ce.arena.classList.add('glow-win');
+                    ce.statusText.textContent = 'Você Venceu! 🎉';
+                    ce.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-emerald-400 transition-colors';
+                    ce.subStatusText.textContent = `${CHOICES[playerChoice].name} vence ${CHOICES[cpuChoice].name}!`;
+                } else if (result === 'lose') {
+                    cpuState.cpuScore++;
+                    ce.arena.classList.add('glow-lose');
+                    ce.statusText.textContent = 'Você Perdeu! 😢';
+                    ce.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-rose-400 transition-colors';
+                    ce.subStatusText.textContent = `${CHOICES[cpuChoice].name} vence ${CHOICES[playerChoice].name}!`;
+                } else {
+                    cpuState.draws++;
+                    ce.arena.classList.add('glow-draw');
+                    ce.statusText.textContent = 'Empate! 🤝';
+                    ce.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-amber-400 transition-colors';
+                    ce.subStatusText.textContent = `Ambos escolheram ${CHOICES[playerChoice].name}!`;
+                }
+
+                cpuState.history.unshift({ round: cpuState.rounds, player: playerChoice, cpu: cpuChoice, result });
+                if (cpuState.history.length > 15) cpuState.history.pop();
+
+                updateCpuScoreUI();
+                renderCpuHistory();
+                cpuState.isPlaying = false;
+
+                if (cpuState.mode === 'bo5' && (cpuState.playerScore >= 3 || cpuState.cpuScore >= 3)) {
+                    cpuState.matchOver = true;
+                    const won = cpuState.playerScore >= 3;
+                    ce.matchOverEmoji.textContent = won ? '🏆' : '🤖';
+                    ce.matchOverTitle.textContent = won ? 'Você Venceu a Série!' : 'A CPU Venceu!';
+                    ce.matchOverTitle.className = `font-game text-3xl sm:text-4xl font-bold mb-1 ${won ? 'text-emerald-400' : 'text-rose-400'}`;
+                    ce.matchOverScore.textContent = `Placar final: Você ${cpuState.playerScore} × ${cpuState.cpuScore} CPU`;
+                    ce.matchOverOverlay.classList.remove('hidden');
+                } else {
+                    ce.choiceBtns.forEach(b => { b.disabled = false; b.classList.remove('selected'); });
+                }
+            }, 1200);
+        }
+
+        ce.modeFree.addEventListener('click', () => setCpuMode('free'));
+        ce.modeBo5.addEventListener('click', () => setCpuMode('bo5'));
+        ce.resetBtn.addEventListener('click', resetCpuGame);
+        ce.playAgainBtn.addEventListener('click', resetCpuGame);
+        ce.choiceBtns.forEach(btn => btn.addEventListener('click', () => playCpuRound(btn.dataset.choice)));
+
+        // ============================================================
+        // MODO 2: ONLINE (SALA) EM TEMPO REAL VIA MQTT.js
+        // ============================================================
         const onlineState = {
-            selectedMode: 'free',
+            client: null,
+            clientId: generateClientId(),
+            myName: 'Jogador',
             roomCode: null,
-            role: null,           // 'p1' | 'p2'
-            sessionId: getSessionId(),
-            unsubscribe: null,
-            lastAnimatedRound: 0,
+            topic: null,
+            selectedMode: 'free', // modo escolhido por quem cria
+            roomMode: 'free',     // modo efetivo da sala
+            opponent: null,       // { id, name }
+            myScore: 0,
+            oppScore: 0,
+            draws: 0,
+            round: 1,
+            myChoice: null,
+            oppChoice: null,
+            history: [],
             isAnimating: false,
-            roomData: null
+            roundRevealed: false,
+            matchOver: false
         };
 
         const oe = {
@@ -856,12 +788,14 @@
             menu: document.getElementById('onlineMenu'),
             lobby: document.getElementById('onlineLobby'),
             game: document.getElementById('onlineGame'),
+            connBadgeLobbyText: document.getElementById('connBadgeLobbyText'),
             lobbyRoomCode: document.getElementById('lobbyRoomCode'),
             lobbyModeText: document.getElementById('lobbyModeText'),
             copyCodeBtn: document.getElementById('copyCodeBtn'),
             copyCodeText: document.getElementById('copyCodeText'),
             leaveLobbyBtn: document.getElementById('leaveLobbyBtn'),
             activeRoomCode: document.getElementById('activeRoomCode'),
+            activeConnDot: document.getElementById('activeConnDot'),
             copyActiveCodeBtn: document.getElementById('copyActiveCodeBtn'),
             onlineResetBtn: document.getElementById('onlineResetBtn'),
             leaveRoomBtn: document.getElementById('leaveRoomBtn'),
@@ -902,372 +836,217 @@
             oe.modeFree.className = 'flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-slate-200';
         });
 
-        function getRoomRef(code) {
-            return doc(db, 'artifacts', appId, 'public', 'data', 'jokenpo_rooms', code);
-        }
-
         function showOnlineView(view) {
             oe.menu.classList.add('hidden');
             oe.lobby.classList.add('hidden');
+            oe.lobby.classList.remove('flex');
             oe.game.classList.add('hidden');
+            oe.game.classList.remove('flex');
             if (view === 'menu') oe.menu.classList.remove('hidden');
-            if (view === 'lobby') {
-                oe.lobby.classList.remove('hidden');
-                oe.lobby.classList.add('flex');
-            }
-            if (view === 'game') {
-                oe.game.classList.remove('hidden');
-                oe.game.classList.add('flex');
-            }
+            if (view === 'lobby') { oe.lobby.classList.remove('hidden'); oe.lobby.classList.add('flex'); }
+            if (view === 'game') { oe.game.classList.remove('hidden'); oe.game.classList.add('flex'); }
         }
 
-        async function createRoom() {
-            if (!firebaseReady || !currentUser) {
-                showToast('Conectando ao servidor, tente novamente em instantes.', 'warning');
-                return;
-            }
-            const code = generateRoomCode(5);
-            const nickname = oe.nickname.value.trim() || 'Jogador 1';
-            const roomData = {
-                code,
-                mode: onlineState.selectedMode,
-                status: 'waiting', // waiting | playing
-                round: 1,
-                p1: { id: onlineState.sessionId, name: nickname, score: 0, choice: null },
-                p2: null,
-                draws: 0,
-                lastResult: null,
-                history: [],
-                updatedAt: Date.now()
-            };
-
-            try {
-                await setDoc(getRoomRef(code), roomData);
-                onlineState.roomCode = code;
-                onlineState.role = 'p1';
-                onlineState.lastAnimatedRound = 0;
-                subscribeToRoom(code);
-                oe.lobbyRoomCode.textContent = code;
-                oe.lobbyModeText.textContent = roomData.mode === 'bo5' ? 'Melhor de 5 (Alvo: 3)' : 'Livre';
-                showOnlineView('lobby');
-                showToast(`Sala ${code} criada! Compartilhe com seu amigo.`, 'success');
-            } catch (err) {
-                console.error('Erro ao criar sala:', err);
-                showToast('Erro ao criar sala. Tente novamente.', 'error');
-            }
+        function publishMqtt(payload) {
+            if (!onlineState.client || !onlineState.client.connected || !onlineState.topic) return;
+            const msg = JSON.stringify({
+                ...payload,
+                senderId: onlineState.clientId,
+                ts: Date.now()
+            });
+            onlineState.client.publish(onlineState.topic, msg, { qos: 0, retain: false });
         }
 
-        async function joinRoom() {
-            if (!firebaseReady || !currentUser) {
-                showToast('Conectando ao servidor, tente novamente em instantes.', 'warning');
+        function connectToRoom(code, isCreator) {
+            if (typeof mqtt === 'undefined') {
+                showToast('Biblioteca MQTT.js não carregou. Verifique sua internet.', 'error');
                 return;
             }
-            const code = oe.roomCodeInput.value.trim().toUpperCase();
-            if (code.length < 4 || code.length > 6) {
-                showToast('Digite um código válido (4 a 6 caracteres).', 'warning');
-                return;
-            }
-            const nickname = oe.nickname.value.trim() || 'Jogador 2';
+            disconnectRoom(false);
 
-            try {
-                const ref = getRoomRef(code);
-                const snap = await getDoc(ref);
-                if (!snap.exists()) {
-                    showToast(`A sala "${code}" não existe.`, 'error');
-                    return;
-                }
-                const data = snap.data();
-                if (data.p2 && data.p2.id !== onlineState.sessionId) {
-                    showToast('Esta sala já está cheia!', 'error');
-                    return;
-                }
+            onlineState.roomCode = code;
+            onlineState.topic = `${TOPIC_PREFIX}${code}`;
+            onlineState.myName = oe.nickname.value.trim() || (isCreator ? 'Jogador 1' : 'Jogador 2');
+            onlineState.roomMode = onlineState.selectedMode;
+            onlineState.opponent = null;
+            onlineState.myScore = 0;
+            onlineState.oppScore = 0;
+            onlineState.draws = 0;
+            onlineState.round = 1;
+            onlineState.myChoice = null;
+            onlineState.oppChoice = null;
+            onlineState.history = [];
+            onlineState.isAnimating = false;
+            onlineState.roundRevealed = false;
+            onlineState.matchOver = false;
 
-                await updateDoc(ref, {
-                    status: 'playing',
-                    p2: { id: onlineState.sessionId, name: nickname, score: 0, choice: null },
-                    updatedAt: Date.now()
-                });
+            oe.lobbyRoomCode.textContent = code;
+            oe.activeRoomCode.textContent = code;
+            oe.lobbyModeText.textContent = onlineState.roomMode === 'bo5' ? 'Melhor de 5 (Alvo: 3)' : 'Livre';
+            oe.connBadgeLobbyText.textContent = 'Conectando...';
+            showOnlineView('lobby');
 
-                onlineState.roomCode = code;
-                onlineState.role = 'p2';
-                onlineState.lastAnimatedRound = 0;
-                subscribeToRoom(code);
-                showToast(`Você entrou na sala ${code}!`, 'success');
-            } catch (err) {
-                console.error('Erro ao entrar na sala:', err);
-                showToast('Erro ao entrar na sala.', 'error');
-            }
-        }
+            const client = mqtt.connect(MQTT_BROKER_URL, {
+                clientId: onlineState.clientId,
+                clean: true,
+                reconnectPeriod: 3000,
+                connectTimeout: 10000
+            });
+            onlineState.client = client;
 
-        function subscribeToRoom(code) {
-            if (onlineState.unsubscribe) {
-                onlineState.unsubscribe();
-            }
-            onlineState.unsubscribe = onSnapshot(
-                getRoomRef(code),
-                (snap) => {
-                    if (!snap.exists()) {
-                        leaveRoomLocal();
-                        showToast('A sala foi encerrada.', 'info');
+            client.on('connect', () => {
+                oe.connBadgeLobbyText.textContent = 'Aguardando oponente...';
+                client.subscribe(onlineState.topic, (err) => {
+                    if (err) {
+                        showToast('Erro ao entrar no canal da sala.', 'error');
                         return;
                     }
-                    const data = snap.data();
-                    onlineState.roomData = data;
-                    renderOnlineRoom(data);
-                },
-                (err) => {
-                    console.error('Erro na sincronização da sala:', err);
-                    showToast('Conexão com a sala perdida.', 'error');
+                    // Envia presença na sala
+                    publishMqtt({
+                        type: 'join',
+                        name: onlineState.myName,
+                        mode: isCreator ? onlineState.roomMode : null
+                    });
+                });
+            });
+
+            client.on('message', (topic, message) => {
+                if (topic !== onlineState.topic) return;
+                let data;
+                try {
+                    data = JSON.parse(message.toString());
+                } catch (e) {
+                    return;
                 }
-            );
+                if (!data || data.senderId === onlineState.clientId) return;
+                handleIncomingMessage(data);
+            });
+
+            client.on('error', (err) => {
+                console.error('Erro MQTT:', err);
+                oe.connBadgeLobbyText.textContent = 'Erro de conexão. Tentando novamente...';
+            });
+
+            client.on('offline', () => {
+                oe.activeConnDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+            });
         }
 
-        function leaveRoomLocal() {
-            if (onlineState.unsubscribe) {
-                onlineState.unsubscribe();
-                onlineState.unsubscribe = null;
-            }
-            onlineState.roomCode = null;
-            onlineState.role = null;
-            onlineState.roomData = null;
-            onlineState.lastAnimatedRound = 0;
-            onlineState.isAnimating = false;
-            showOnlineView('menu');
-        }
-
-        async function makeOnlineChoice(choice) {
-            if (!onlineState.roomCode || !onlineState.role || onlineState.isAnimating) return;
-            const data = onlineState.roomData;
-            if (!data || data.status !== 'playing') return;
-
-            const me = data[onlineState.role];
-            if (me && me.choice) return; // já escolheu nesta rodada
-
-            const oppRole = onlineState.role === 'p1' ? 'p2' : 'p1';
-            const opp = data[oppRole];
-
-            const updates = {
-                [`${onlineState.role}.choice`]: choice,
-                updatedAt: Date.now()
-            };
-
-            // Se o oponente já escolheu, calcula o resultado e atualiza placar
-            if (opp && opp.choice) {
-                const p1Choice = onlineState.role === 'p1' ? choice : opp.choice;
-                const p2Choice = onlineState.role === 'p2' ? choice : opp.choice;
-                const p1Outcome = determineWinner(p1Choice, p2Choice);
-
-                let newP1Score = data.p1.score || 0;
-                let newP2Score = data.p2.score || 0;
-                let newDraws = data.draws || 0;
-
-                if (p1Outcome === 'win') newP1Score++;
-                else if (p1Outcome === 'lose') newP2Score++;
-                else newDraws++;
-
-                const newHistory = [
-                    { round: data.round, p1: p1Choice, p2: p2Choice, winner: p1Outcome === 'win' ? 'p1' : (p1Outcome === 'lose' ? 'p2' : 'draw') },
-                    ...(data.history || [])
-                ].slice(0, 15);
-
-                updates['p1.score'] = newP1Score;
-                updates['p2.score'] = newP2Score;
-                updates['draws'] = newDraws;
-                updates['history'] = newHistory;
-                updates['lastResult'] = {
-                    round: data.round,
-                    p1Choice,
-                    p2Choice,
-                    winner: p1Outcome === 'win' ? 'p1' : (p1Outcome === 'lose' ? 'p2' : 'draw')
-                };
-            }
-
-            try {
-                await updateDoc(getRoomRef(onlineState.roomCode), updates);
-            } catch (err) {
-                console.error('Erro ao registrar jogada:', err);
-                showToast('Erro ao enviar jogada.', 'error');
-            }
-        }
-
-        async function nextOnlineRound() {
-            if (!onlineState.roomCode || !onlineState.roomData) return;
-            const nextR = (onlineState.roomData.round || 1) + 1;
-            try {
-                await updateDoc(getRoomRef(onlineState.roomCode), {
-                    round: nextR,
-                    'p1.choice': null,
-                    'p2.choice': null,
-                    lastResult: null,
-                    updatedAt: Date.now()
-                });
-            } catch (err) {
-                console.error('Erro ao avançar rodada:', err);
+        function handleIncomingMessage(data) {
+            switch (data.type) {
+                case 'join': {
+                    onlineState.opponent = { id: data.senderId, name: data.name || 'Oponente' };
+                    if (data.mode) {
+                        onlineState.roomMode = data.mode;
+                    }
+                    // Responde com presença para o outro jogador também nos ver
+                    publishMqtt({
+                        type: 'here',
+                        name: onlineState.myName,
+                        mode: onlineState.roomMode
+                    });
+                    enterOnlineGameUI();
+                    showToast(`${onlineState.opponent.name} entrou na sala!`, 'success');
+                    break;
+                }
+                case 'here': {
+                    if (!onlineState.opponent) {
+                        onlineState.opponent = { id: data.senderId, name: data.name || 'Oponente' };
+                    }
+                    if (data.mode) {
+                        onlineState.roomMode = data.mode;
+                    }
+                    enterOnlineGameUI();
+                    showToast('Oponente conectado!', 'success');
+                    break;
+                }
+                case 'leave': {
+                    if (onlineState.opponent && data.senderId === onlineState.opponent.id) {
+                        showToast(`${onlineState.opponent.name} saiu da sala.`, 'warning');
+                        onlineState.opponent = null;
+                        onlineState.myChoice = null;
+                        onlineState.oppChoice = null;
+                        onlineState.roundRevealed = false;
+                        oe.connBadgeLobbyText.textContent = 'Aguardando oponente...';
+                        showOnlineView('lobby');
+                    }
+                    break;
+                }
+                case 'choice': {
+                    if (!onlineState.opponent) {
+                        onlineState.opponent = { id: data.senderId, name: data.name || 'Oponente' };
+                        enterOnlineGameUI();
+                    }
+                    // Guarda escolha secreta sem revelar até ambos escolherem
+                    onlineState.oppChoice = data.choice;
+                    if (onlineState.myChoice && onlineState.oppChoice && !onlineState.isAnimating && !onlineState.roundRevealed) {
+                        revealOnlineRound();
+                    } else {
+                        updateOnlineRoundStatusUI();
+                    }
+                    break;
+                }
+                case 'next': {
+                    startNextOnlineRound(false);
+                    break;
+                }
+                case 'reset': {
+                    resetOnlineScore(false);
+                    showToast('O placar da sala foi reiniciado.', 'info');
+                    break;
+                }
             }
         }
 
-        async function resetOnlineScore() {
-            if (!onlineState.roomCode) return;
-            try {
-                await updateDoc(getRoomRef(onlineState.roomCode), {
-                    round: 1,
-                    'p1.score': 0,
-                    'p2.score': 0,
-                    'p1.choice': null,
-                    'p2.choice': null,
-                    draws: 0,
-                    lastResult: null,
-                    history: [],
-                    updatedAt: Date.now()
-                });
-                onlineState.lastAnimatedRound = 0;
-            } catch (err) {
-                console.error('Erro ao reiniciar placar:', err);
-            }
-        }
-
-        function renderOnlineRoom(data) {
-            // Ainda esperando o jogador 2
-            if (!data.p2) {
-                oe.lobbyRoomCode.textContent = data.code;
-                oe.lobbyModeText.textContent = data.mode === 'bo5' ? 'Melhor de 5 (Alvo: 3)' : 'Livre';
-                showOnlineView('lobby');
-                return;
-            }
-
+        function enterOnlineGameUI() {
+            oe.activeConnDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+            oe.myName.textContent = `${onlineState.myName} (Você)`;
+            oe.oppName.textContent = onlineState.opponent ? onlineState.opponent.name : 'Oponente';
+            oe.modeBadge.textContent = onlineState.roomMode === 'bo5' ? 'Melhor de 5 (Alvo: 3)' : 'Modo Livre';
+            oe.lobbyModeText.textContent = oe.modeBadge.textContent;
+            updateOnlineScoreUI();
+            renderOnlineHistory();
+            updateOnlineRoundStatusUI();
             showOnlineView('game');
-            const myRole = onlineState.role;
-            const oppRole = myRole === 'p1' ? 'p2' : 'p1';
-            const me = data[myRole];
-            const opp = data[oppRole];
+        }
 
-            oe.activeRoomCode.textContent = data.code;
-            oe.myName.textContent = `${me.name} (Você)`;
-            oe.oppName.textContent = opp.name;
-            oe.myScore.textContent = me.score || 0;
-            oe.oppScore.textContent = opp.score || 0;
-            oe.drawScore.textContent = data.draws || 0;
-            oe.modeBadge.textContent = data.mode === 'bo5' ? 'Melhor de 5 (Alvo: 3)' : 'Modo Livre';
+        function updateOnlineScoreUI() {
+            oe.myScore.textContent = onlineState.myScore;
+            oe.oppScore.textContent = onlineState.oppScore;
+            oe.drawScore.textContent = onlineState.draws;
+            oe.roundCount.textContent = `${onlineState.history.length} ${onlineState.history.length === 1 ? 'rodada' : 'rodadas'}`;
+        }
 
-            // Histórico
-            const hist = data.history || [];
-            oe.roundCount.textContent = `${hist.length} ${hist.length === 1 ? 'rodada' : 'rodadas'}`;
-            if (hist.length === 0) {
+        function renderOnlineHistory() {
+            if (onlineState.history.length === 0) {
                 oe.historyList.innerHTML = `<p class="text-center text-xs sm:text-sm text-slate-500 py-4">Nenhuma rodada jogada ainda.</p>`;
-            } else {
-                const badges = {
-                    win:  { label: 'Vitória', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
-                    lose: { label: 'Derrota', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
-                    draw: { label: 'Empate',  cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' }
-                };
-                oe.historyList.innerHTML = hist.slice(0, 12).map(item => {
-                    const myC = item[myRole];
-                    const oppC = item[oppRole];
-                    const res = item.winner === 'draw' ? 'draw' : (item.winner === myRole ? 'win' : 'lose');
-                    const badge = badges[res];
-                    return `
-                        <div class="history-item flex items-center justify-between bg-slate-900/60 border border-slate-700/50 rounded-xl px-3 py-2 text-xs sm:text-sm">
-                            <span class="font-semibold text-slate-400 w-10">#${item.round}</span>
-                            <div class="flex items-center gap-2 font-medium text-slate-200">
-                                <span>Você ${CHOICES[myC].emoji}</span>
-                                <span class="text-slate-500 text-xs">×</span>
-                                <span>${CHOICES[oppC].emoji} ${opp.name}</span>
-                            </div>
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badge.cls}">${badge.label}</span>
-                        </div>
-                    `;
-                }).join('');
-            }
-
-            // Verifica se ambos já jogaram nesta rodada
-            if (data.lastResult && data.lastResult.round === data.round) {
-                oe.choiceBtns.forEach(b => {
-                    b.disabled = true;
-                    b.classList.toggle('selected', b.dataset.onlineChoice === me.choice);
-                });
-
-                const myChoice = myRole === 'p1' ? data.lastResult.p1Choice : data.lastResult.p2Choice;
-                const oppChoice = oppRole === 'p1' ? data.lastResult.p1Choice : data.lastResult.p2Choice;
-                const res = data.lastResult.winner === 'draw' ? 'draw' : (data.lastResult.winner === myRole ? 'win' : 'lose');
-
-                const revealUI = () => {
-                    oe.arena.classList.remove('glow-win', 'glow-lose', 'glow-draw');
-                    oe.myHand.textContent = CHOICES[myChoice].emoji;
-                    oe.oppHand.textContent = CHOICES[oppChoice].emoji;
-                    oe.myHand.classList.add('pop-left');
-                    oe.oppHand.classList.add('pop-right');
-                    oe.myChoiceLabel.textContent = CHOICES[myChoice].name;
-                    oe.oppChoiceLabel.textContent = CHOICES[oppChoice].name;
-
-                    if (res === 'win') {
-                        oe.arena.classList.add('glow-win');
-                        oe.statusText.textContent = 'Você Venceu! 🎉';
-                        oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-emerald-400 transition-colors';
-                        oe.subStatusText.textContent = `${CHOICES[myChoice].name} vence ${CHOICES[oppChoice].name}!`;
-                    } else if (res === 'lose') {
-                        oe.arena.classList.add('glow-lose');
-                        oe.statusText.textContent = 'Você Perdeu! 😢';
-                        oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-rose-400 transition-colors';
-                        oe.subStatusText.textContent = `${CHOICES[oppChoice].name} vence ${CHOICES[myChoice].name}!`;
-                    } else {
-                        oe.arena.classList.add('glow-draw');
-                        oe.statusText.textContent = 'Empate! 🤝';
-                        oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-amber-400 transition-colors';
-                        oe.subStatusText.textContent = `Ambos escolheram ${CHOICES[myChoice].name}!`;
-                    }
-
-                    // Fim de partida no Melhor de 5
-                    if (data.mode === 'bo5' && (me.score >= 3 || opp.score >= 3)) {
-                        const won = me.score >= 3;
-                        oe.matchOverEmoji.textContent = won ? '🏆' : '😢';
-                        oe.matchOverTitle.textContent = won ? 'Parabéns! Você Venceu!' : `${opp.name} Venceu!`;
-                        oe.matchOverTitle.className = `font-game text-2xl sm:text-4xl font-bold mb-1 ${won ? 'text-emerald-400' : 'text-rose-400'}`;
-                        oe.matchOverScore.textContent = `Placar final: ${me.name} ${me.score} × ${opp.score} ${opp.name}`;
-                        oe.matchOverOverlay.classList.remove('hidden');
-                        oe.nextRoundWrap.classList.add('hidden');
-                        oe.nextRoundWrap.classList.remove('flex');
-                    } else {
-                        oe.matchOverOverlay.classList.add('hidden');
-                        oe.nextRoundWrap.classList.remove('hidden');
-                        oe.nextRoundWrap.classList.add('flex');
-                    }
-                };
-
-                // Dispara animação "Jo... Ken... Pô!" apenas uma vez por rodada
-                if (onlineState.lastAnimatedRound !== data.round) {
-                    onlineState.lastAnimatedRound = data.round;
-                    onlineState.isAnimating = true;
-                    oe.nextRoundWrap.classList.add('hidden');
-                    oe.nextRoundWrap.classList.remove('flex');
-                    oe.arena.classList.remove('glow-win', 'glow-lose', 'glow-draw');
-                    oe.myHand.classList.remove('pop-left');
-                    oe.oppHand.classList.remove('pop-right');
-                    oe.myHand.textContent = '✊';
-                    oe.oppHand.textContent = '✊';
-                    oe.myChoiceLabel.textContent = '...';
-                    oe.oppChoiceLabel.textContent = '...';
-                    oe.statusText.textContent = 'Jo... Ken... Pô!';
-                    oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-indigo-300 transition-colors';
-                    oe.subStatusText.textContent = 'Revelando jogadas...';
-
-                    void oe.myHand.offsetWidth;
-                    void oe.oppHand.offsetWidth;
-                    oe.myHand.classList.add('animate-shake-left');
-                    oe.oppHand.classList.add('animate-shake-right');
-
-                    setTimeout(() => {
-                        oe.myHand.classList.remove('animate-shake-left');
-                        oe.oppHand.classList.remove('animate-shake-right');
-                        onlineState.isAnimating = false;
-                        revealUI();
-                    }, 1200);
-                } else if (!onlineState.isAnimating) {
-                    revealUI();
-                }
                 return;
             }
+            const badges = {
+                win:  { label: 'Vitória', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' },
+                lose: { label: 'Derrota', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' },
+                draw: { label: 'Empate',  cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' }
+            };
+            const oppName = onlineState.opponent ? onlineState.opponent.name : 'Oponente';
+            oe.historyList.innerHTML = onlineState.history.map(item => {
+                const badge = badges[item.result];
+                return `
+                    <div class="history-item flex items-center justify-between bg-slate-900/60 border border-slate-700/50 rounded-xl px-3 py-2 text-xs sm:text-sm">
+                        <span class="font-semibold text-slate-400 w-10">#${item.round}</span>
+                        <div class="flex items-center gap-2 font-medium text-slate-200">
+                            <span>Você ${CHOICES[item.my].emoji}</span>
+                            <span class="text-slate-500 text-xs">×</span>
+                            <span>${CHOICES[item.opp].emoji} ${oppName}</span>
+                        </div>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border ${badge.cls}">${badge.label}</span>
+                    </div>
+                `;
+            }).join('');
+        }
 
-            // Rodada em andamento (aguardando escolhas)
+        function updateOnlineRoundStatusUI() {
+            if (onlineState.isAnimating || onlineState.roundRevealed || onlineState.matchOver) return;
+
             oe.matchOverOverlay.classList.add('hidden');
             oe.nextRoundWrap.classList.add('hidden');
             oe.nextRoundWrap.classList.remove('flex');
@@ -1278,17 +1057,17 @@
             oe.oppHand.textContent = '✊';
 
             oe.choiceBtns.forEach(b => {
-                b.disabled = Boolean(me.choice);
-                b.classList.toggle('selected', b.dataset.onlineChoice === me.choice);
+                b.disabled = Boolean(onlineState.myChoice);
+                b.classList.toggle('selected', b.dataset.onlineChoice === onlineState.myChoice);
             });
 
-            if (me.choice && !opp.choice) {
+            if (onlineState.myChoice && !onlineState.oppChoice) {
                 oe.statusText.textContent = 'Jogada enviada!';
                 oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-indigo-300 transition-colors';
-                oe.subStatusText.textContent = 'Oponente pensando...';
-                oe.myChoiceLabel.textContent = `${CHOICES[me.choice].name} (Pronto)`;
+                oe.subStatusText.textContent = 'Aguardando oponente escolher...';
+                oe.myChoiceLabel.textContent = `${CHOICES[onlineState.myChoice].name} (Pronto)`;
                 oe.oppChoiceLabel.textContent = 'Pensando...';
-            } else if (!me.choice && opp.choice) {
+            } else if (!onlineState.myChoice && onlineState.oppChoice) {
                 oe.statusText.textContent = 'Oponente pronto! Sua vez!';
                 oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-amber-400 transition-colors';
                 oe.subStatusText.textContent = 'Escolha Pedra, Papel ou Tesoura abaixo';
@@ -1297,28 +1076,185 @@
             } else {
                 oe.statusText.textContent = 'Faça sua jogada!';
                 oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-slate-100 transition-colors';
-                oe.subStatusText.textContent = 'Oponente pensando...';
+                oe.subStatusText.textContent = 'Oponente conectado!';
                 oe.myChoiceLabel.textContent = 'Aguardando';
-                oe.oppChoiceLabel.textContent = 'Pensando...';
+                oe.oppChoiceLabel.textContent = 'Aguardando';
             }
         }
 
-        // Eventos Online
-        oe.createRoomBtn.addEventListener('click', createRoom);
-        oe.joinRoomBtn.addEventListener('click', joinRoom);
-        oe.roomCodeInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') joinRoom();
+        function makeOnlineChoice(choice) {
+            if (!onlineState.opponent || onlineState.myChoice || onlineState.isAnimating || onlineState.roundRevealed || onlineState.matchOver) return;
+            onlineState.myChoice = choice;
+            publishMqtt({ type: 'choice', choice, name: onlineState.myName });
+
+            if (onlineState.oppChoice) {
+                revealOnlineRound();
+            } else {
+                updateOnlineRoundStatusUI();
+            }
+        }
+
+        function revealOnlineRound() {
+            onlineState.isAnimating = true;
+            const myC = onlineState.myChoice;
+            const oppC = onlineState.oppChoice;
+
+            oe.choiceBtns.forEach(b => {
+                b.disabled = true;
+                b.classList.toggle('selected', b.dataset.onlineChoice === myC);
+            });
+            oe.arena.classList.remove('glow-win', 'glow-lose', 'glow-draw');
+            oe.myHand.classList.remove('pop-left');
+            oe.oppHand.classList.remove('pop-right');
+            oe.myHand.textContent = '✊';
+            oe.oppHand.textContent = '✊';
+            oe.myChoiceLabel.textContent = '...';
+            oe.oppChoiceLabel.textContent = '...';
+            oe.statusText.textContent = 'Jo... Ken... Pô!';
+            oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-indigo-300 transition-colors';
+            oe.subStatusText.textContent = 'Revelando jogadas...';
+
+            void oe.myHand.offsetWidth;
+            void oe.oppHand.offsetWidth;
+            oe.myHand.classList.add('animate-shake-left');
+            oe.oppHand.classList.add('animate-shake-right');
+
+            setTimeout(() => {
+                oe.myHand.classList.remove('animate-shake-left');
+                oe.oppHand.classList.remove('animate-shake-right');
+                onlineState.isAnimating = false;
+                onlineState.roundRevealed = true;
+
+                const result = determineWinner(myC, oppC);
+                oe.myHand.textContent = CHOICES[myC].emoji;
+                oe.oppHand.textContent = CHOICES[oppC].emoji;
+                oe.myHand.classList.add('pop-left');
+                oe.oppHand.classList.add('pop-right');
+                oe.myChoiceLabel.textContent = CHOICES[myC].name;
+                oe.oppChoiceLabel.textContent = CHOICES[oppC].name;
+
+                if (result === 'win') {
+                    onlineState.myScore++;
+                    oe.arena.classList.add('glow-win');
+                    oe.statusText.textContent = 'Você Venceu! 🎉';
+                    oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-emerald-400 transition-colors';
+                    oe.subStatusText.textContent = `${CHOICES[myC].name} vence ${CHOICES[oppC].name}!`;
+                } else if (result === 'lose') {
+                    onlineState.oppScore++;
+                    oe.arena.classList.add('glow-lose');
+                    oe.statusText.textContent = 'Você Perdeu! 😢';
+                    oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-rose-400 transition-colors';
+                    oe.subStatusText.textContent = `${CHOICES[oppC].name} vence ${CHOICES[myC].name}!`;
+                } else {
+                    onlineState.draws++;
+                    oe.arena.classList.add('glow-draw');
+                    oe.statusText.textContent = 'Empate! 🤝';
+                    oe.statusText.className = 'font-game text-2xl sm:text-3xl font-bold text-amber-400 transition-colors';
+                    oe.subStatusText.textContent = `Ambos escolheram ${CHOICES[myC].name}!`;
+                }
+
+                onlineState.history.unshift({ round: onlineState.round, my: myC, opp: oppC, result });
+                if (onlineState.history.length > 15) onlineState.history.pop();
+                updateOnlineScoreUI();
+                renderOnlineHistory();
+
+                if (onlineState.roomMode === 'bo5' && (onlineState.myScore >= 3 || onlineState.oppScore >= 3)) {
+                    onlineState.matchOver = true;
+                    const won = onlineState.myScore >= 3;
+                    const oppName = onlineState.opponent ? onlineState.opponent.name : 'Oponente';
+                    oe.matchOverEmoji.textContent = won ? '🏆' : '😢';
+                    oe.matchOverTitle.textContent = won ? 'Você Venceu a Série!' : `${oppName} Venceu!`;
+                    oe.matchOverTitle.className = `font-game text-2xl sm:text-4xl font-bold mb-1 ${won ? 'text-emerald-400' : 'text-rose-400'}`;
+                    oe.matchOverScore.textContent = `Placar final: ${onlineState.myName} ${onlineState.myScore} × ${onlineState.oppScore} ${oppName}`;
+                    oe.matchOverOverlay.classList.remove('hidden');
+                    oe.nextRoundWrap.classList.add('hidden');
+                    oe.nextRoundWrap.classList.remove('flex');
+                } else {
+                    oe.nextRoundWrap.classList.remove('hidden');
+                    oe.nextRoundWrap.classList.add('flex');
+                }
+            }, 1200);
+        }
+
+        function startNextOnlineRound(broadcast = true) {
+            if (broadcast) publishMqtt({ type: 'next' });
+            onlineState.round++;
+            onlineState.myChoice = null;
+            onlineState.oppChoice = null;
+            onlineState.roundRevealed = false;
+            onlineState.isAnimating = false;
+            updateOnlineRoundStatusUI();
+        }
+
+        function resetOnlineScore(broadcast = true) {
+            if (broadcast) publishMqtt({ type: 'reset' });
+            onlineState.myScore = 0;
+            onlineState.oppScore = 0;
+            onlineState.draws = 0;
+            onlineState.round = 1;
+            onlineState.myChoice = null;
+            onlineState.oppChoice = null;
+            onlineState.history = [];
+            onlineState.roundRevealed = false;
+            onlineState.isAnimating = false;
+            onlineState.matchOver = false;
+            updateOnlineScoreUI();
+            renderOnlineHistory();
+            updateOnlineRoundStatusUI();
+        }
+
+        function disconnectRoom(notify = true) {
+            if (notify && onlineState.client && onlineState.client.connected && onlineState.topic) {
+                publishMqtt({ type: 'leave', name: onlineState.myName });
+            }
+            if (onlineState.client) {
+                try { onlineState.client.end(true); } catch (e) {}
+                onlineState.client = null;
+            }
+            onlineState.roomCode = null;
+            onlineState.topic = null;
+            onlineState.opponent = null;
+            onlineState.myChoice = null;
+            onlineState.oppChoice = null;
+            onlineState.roundRevealed = false;
+            onlineState.isAnimating = false;
+            onlineState.matchOver = false;
+            showOnlineView('menu');
+        }
+
+        // Eventos do Modo Online
+        oe.createRoomBtn.addEventListener('click', () => {
+            const code = generateRoomCode(5);
+            connectToRoom(code, true);
         });
+
+        oe.joinRoomBtn.addEventListener('click', () => {
+            const code = oe.roomCodeInput.value.trim().toUpperCase();
+            if (code.length !== 5) {
+                showToast('Digite um código de exatamente 5 caracteres.', 'warning');
+                return;
+            }
+            connectToRoom(code, false);
+        });
+
+        oe.roomCodeInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') oe.joinRoomBtn.click();
+        });
+
         oe.copyCodeBtn.addEventListener('click', () => copyToClipboard(onlineState.roomCode, oe.copyCodeText));
         oe.copyActiveCodeBtn.addEventListener('click', () => copyToClipboard(onlineState.roomCode));
-        oe.leaveLobbyBtn.addEventListener('click', leaveRoomLocal);
-        oe.leaveRoomBtn.addEventListener('click', leaveRoomLocal);
-        oe.onlineResetBtn.addEventListener('click', resetOnlineScore);
-        oe.onlinePlayAgainBtn?.addEventListener('click', resetOnlineScore);
-        oe.playAgainBtn.addEventListener('click', resetOnlineScore);
-        oe.nextRoundBtn.addEventListener('click', nextOnlineRound);
-        oe.choiceBtns.forEach(btn => {
-            btn.addEventListener('click', () => makeOnlineChoice(btn.dataset.onlineChoice));
+        oe.leaveLobbyBtn.addEventListener('click', () => disconnectRoom(true));
+        oe.leaveRoomBtn.addEventListener('click', () => disconnectRoom(true));
+        oe.onlineResetBtn.addEventListener('click', () => resetOnlineScore(true));
+        oe.playAgainBtn.addEventListener('click', () => resetOnlineScore(true));
+        oe.nextRoundBtn.addEventListener('click', () => startNextOnlineRound(true));
+        oe.choiceBtns.forEach(btn => btn.addEventListener('click', () => makeOnlineChoice(btn.dataset.onlineChoice)));
+
+        // Avisa o oponente se fechar a aba
+        window.addEventListener('beforeunload', () => {
+            if (onlineState.client && onlineState.client.connected && onlineState.topic) {
+                publishMqtt({ type: 'leave', name: onlineState.myName });
+            }
         });
     </script>
 </body>
